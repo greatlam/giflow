@@ -28,7 +28,7 @@ jobs:
       - name: Build giflow.exe (no bundle)
         shell: bash
         run: |
-          echo '{"bundle":{"active":false,"resources":{}}}' > tauri-ci-override.json
+          echo '{"bundle":{"active":false,"resources":[]}}' > tauri-ci-override.json
           pnpm exec tauri build --no-bundle --config tauri-ci-override.json
 
       - name: Upload giflow.exe artifact
