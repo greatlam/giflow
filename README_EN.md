@@ -39,7 +39,7 @@ Inspired by [Gifski](https://github.com/sindresorhus/Gifski) on macOS.
 ### Desktop app
 
 1. Download the latest archive from [Releases](https://github.com/rainpenber/giflow/releases/)
-2. Unzip and run `giflow.exe`
+2. Extract the complete archive and run `giflow.exe`; keep the neighboring `lib` folder in place because it contains the GIF conversion tools.
 
 If something goes wrong, run the debug helper in the archive (e.g. `以调试模式运行.bat` / `giflow-debug.bat`), reproduce the issue, and attach logs from the `log` folder to a new [Issue](https://github.com/rainpenber/giflow/issues).
 

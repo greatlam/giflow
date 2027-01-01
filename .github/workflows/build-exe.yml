@@ -25,14 +25,43 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      - name: Prepare GIF conversion tools
+        shell: pwsh
+        run: |
+          $toolsDir = Join-Path $env:GITHUB_WORKSPACE "ref/lib"
+          New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+
+          $ffmpegArchive = Join-Path $env:RUNNER_TEMP "ffmpeg-lgpl.zip"
+          $ffmpegExtract = Join-Path $env:RUNNER_TEMP "ffmpeg-lgpl"
+          Invoke-WebRequest `
+            -Uri "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-8.1.zip" `
+            -OutFile $ffmpegArchive
+          $ffmpegHash = (Get-FileHash -Path $ffmpegArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($ffmpegHash -ne "527e5df3f8eaf5143683512b7569915e39ced2be8da9364b2fdb5f4a88acab73") {
+            throw "FFmpeg archive checksum mismatch"
+          }
+          Expand-Archive -Path $ffmpegArchive -DestinationPath $ffmpegExtract -Force
+          foreach ($name in @("ffmpeg.exe", "ffprobe.exe")) {
+            $binary = Get-ChildItem -Path $ffmpegExtract -Filter $name -Recurse |
+              Select-Object -First 1
+            if (-not $binary) { throw "Missing $name in FFmpeg archive" }
+            Copy-Item $binary.FullName (Join-Path $toolsDir $name)
+          }
+
+          cargo install gifski --version 1.34.0 --locked --root (Join-Path $env:RUNNER_TEMP "gifski")
+          Copy-Item (Join-Path $env:RUNNER_TEMP "gifski/bin/gifski.exe") (Join-Path $toolsDir "gifski.exe")
+
       - name: Build giflow.exe (no bundle)
         shell: bash
         run: |
           echo '{"bundle":{"active":false,"resources":[]}}' > tauri-ci-override.json
           pnpm exec tauri build --no-bundle --config tauri-ci-override.json
 
-      - name: Upload giflow.exe artifact
+      - name: Assemble portable package
+        run: node scripts/package-green.mjs
+
+      - name: Upload giflow portable package
         uses: actions/upload-artifact@v4
         with:
-          name: giflow-windows-exe
-          path: src-tauri/target/release/giflow.exe
+          name: giflow-windows-portable
+          path: dist-green/**

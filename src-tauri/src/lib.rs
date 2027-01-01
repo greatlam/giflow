@@ -464,24 +464,35 @@ fn get_downloads_dir(app: AppHandle) -> Result<SelectOutputDirResult, String> {
     Ok(SelectOutputDirResult { path: Some(path) })
 }
 
-fn resolve_ffprobe_path(app: &AppHandle) -> String {
-    // 优先使用打包资源中的 ffprobe；若不存在则回退到 PATH
-    if let Ok(p) = app.path().resolve("lib/ffprobe.exe", BaseDirectory::Resource) {
-        if let Some(s) = p.to_str() {
-            return s.to_string();
+fn adjacent_tool_path(executable: &Path, filename: &str) -> Option<PathBuf> {
+    executable
+        .parent()
+        .map(|dir| dir.join("lib").join(filename))
+        .filter(|path| path.is_file())
+}
+
+fn resolve_local_tool_path(app: &AppHandle, filename: &str) -> Option<String> {
+    if let Ok(path) = app
+        .path()
+        .resolve(format!("lib/{filename}"), BaseDirectory::Resource)
+    {
+        if path.is_file() {
+            return Some(path.to_string_lossy().into_owned());
         }
     }
-    "ffprobe".to_string()
+
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| adjacent_tool_path(&exe, filename))
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+fn resolve_ffprobe_path(app: &AppHandle) -> String {
+    resolve_local_tool_path(app, "ffprobe.exe").unwrap_or_else(|| "ffprobe".to_string())
 }
 
 fn resolve_ffmpeg_path(app: &AppHandle) -> String {
-    // 优先使用打包资源中的 ffmpeg；若不存在则回退到 PATH
-    if let Ok(p) = app.path().resolve("lib/ffmpeg.exe", BaseDirectory::Resource) {
-        if let Some(s) = p.to_str() {
-            return s.to_string();
-        }
-    }
-    "ffmpeg".to_string()
+    resolve_local_tool_path(app, "ffmpeg.exe").unwrap_or_else(|| "ffmpeg".to_string())
 }
 
 #[cfg(target_os = "windows")]
@@ -1152,25 +1163,15 @@ fn start_conversion(
     // 3) PATH 中的可执行程序名
     let settings = read_app_settings(&app);
     let is_debug = settings.debug;
-    let bundled_ffmpeg = app
-        .path()
-        .resolve("lib/ffmpeg.exe", BaseDirectory::Resource)
-        .ok()
-        .and_then(|p| p.to_str().map(String::from));
-    let bundled_gifski = app
-        .path()
-        .resolve("lib/gifski.exe", BaseDirectory::Resource)
-        .ok()
-        .and_then(|p| p.to_str().map(String::from));
     let ffmpeg_path = settings
         .ffmpeg_path
         .filter(|s| !s.is_empty())
-        .or(bundled_ffmpeg)
+        .or_else(|| resolve_local_tool_path(&app, "ffmpeg.exe"))
         .unwrap_or_else(|| "ffmpeg".to_string());
     let gifski_path = settings
         .gifski_path
         .filter(|s| !s.is_empty())
-        .or(bundled_gifski)
+        .or_else(|| resolve_local_tool_path(&app, "gifski.exe"))
         .unwrap_or_else(|| "gifski".to_string());
     tracing::info!(
         task_count = task_ids.len(),
@@ -1857,6 +1858,26 @@ mod unique_output_path_tests {
         assert_eq!(PathBuf::from(&out), dir.join("clip_1.gif"));
         let out2 = unique_output_path(desired.to_str().unwrap(), &mut reserved);
         assert_eq!(PathBuf::from(&out2), dir.join("clip_2.gif"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod tool_path_tests {
+    use super::adjacent_tool_path;
+    use std::fs;
+
+    #[test]
+    fn resolves_tool_from_lib_next_to_executable() {
+        let dir = std::env::temp_dir().join(format!("giflow_tool_path_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("lib")).unwrap();
+        let executable = dir.join("giflow.exe");
+        let tool = dir.join("lib").join("ffmpeg.exe");
+        fs::write(&tool, b"tool").unwrap();
+
+        assert_eq!(adjacent_tool_path(&executable, "ffmpeg.exe"), Some(tool));
+        assert_eq!(adjacent_tool_path(&executable, "gifski.exe"), None);
         let _ = fs::remove_dir_all(&dir);
     }
 }

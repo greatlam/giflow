@@ -39,7 +39,7 @@ Windows 桌面端视频转 GIF 工具
 ### 下载桌面端
 
 1. 打开 [Releases](https://github.com/rainpenber/giflow/releases/) 下载最新压缩包
-2. 解压后运行 `giflow.exe`
+2. 解压完整压缩包后运行 `giflow.exe`，不要单独移动 exe；同级的 `lib` 文件夹包含 GIF 转换所需工具。
 
 
 遇到问题可运行压缩包内的调试脚本（如 `以调试模式运行.bat` / `giflow-debug.bat`），复现问题后将 `log` 目录中的日志附到 [Issue](https://github.com/rainpenber/giflow/issues)。

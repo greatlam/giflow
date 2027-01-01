@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri::path::BaseDirectory;
 use uuid::Uuid;
 
 use super::api;
@@ -82,14 +81,8 @@ fn emit_progress(app: &AppHandle, task_id: &str, percent: f64, message: &str, st
 }
 
 fn resolve_ffmpeg(app: &AppHandle) -> String {
-    if let Ok(p) = app.path().resolve("lib/ffmpeg.exe", BaseDirectory::Resource) {
-        if p.exists() {
-            if let Some(s) = p.to_str() {
-                return s.to_string();
-            }
-        }
-    }
-    "ffmpeg".to_string()
+    super::super::resolve_local_tool_path(app, "ffmpeg.exe")
+        .unwrap_or_else(|| "ffmpeg".to_string())
 }
 
 fn command_no_window(program: &str) -> Command {
