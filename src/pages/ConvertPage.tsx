@@ -1,5 +1,5 @@
 /** Convert page: upload + 转换设置 — WebP 格式 + 双应用到全部（002-webp-apply-split） */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faList, faPlus, faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
@@ -22,6 +22,7 @@ import OutputSettings from "../components/OutputSettings";
 import SplitConvertButton from "../components/SplitConvertButton";
 import {
   defaultConversionParams,
+  defaultSavedConversionDefaults,
   type ConversionParams,
   type OutputFormat,
   type SizeIntentFields,
@@ -79,16 +80,20 @@ export default function ConvertPage() {
   const setPage = useCurrentPageStore((s) => s.setPage);
   const addTasks = useTasksStore((s) => s.addTasks);
   const updateTask = useTasksStore((s) => s.updateTask);
+  const settingsLoaded = useAppSettingsStore((s) => s.loaded);
   const defaultOutputFormat = useAppSettingsStore((s) => s.settings.defaultOutputFormat);
   const defaultOutputMode = useAppSettingsStore((s) => s.settings.defaultOutputMode);
   const defaultCustomOutputDir = useAppSettingsStore((s) => s.settings.defaultCustomOutputDir);
+  const defaultConversion = useAppSettingsStore((s) => s.settings.defaultConversion);
   const updateSettings = useAppSettingsStore((s) => s.updateSettings);
   const { pickAndAdd, importDialog } = useAddVideos();
   const isUploadPhase = videos.length === 0;
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
-  const [applyTimeToAll, setApplyTimeToAll] = useState(false);
-  const [applySizeToAll, setApplySizeToAll] = useState(false);
+  const [applyTimeToAll, setApplyTimeToAll] = useState(defaultConversion.applyTimeToAll);
+  const [applySizeToAll, setApplySizeToAll] = useState(defaultConversion.applySizeToAll);
+  const [defaultsSavedHint, setDefaultsSavedHint] = useState(false);
+  const defaultsHydratedRef = useRef(false);
   const [timeSnapshot, setTimeSnapshot] = useState<Map<string, TimeSnap> | null>(null);
   const [sizeSnapshot, setSizeSnapshot] = useState<Map<string, SizeIntentFields> | null>(null);
 
@@ -97,19 +102,34 @@ export default function ConvertPage() {
     outPointSeconds: defaultConversionParams.outPointSeconds,
   });
   const [sharedSize, setSharedSize] = useState<SizeIntentFields>(() =>
-    pickSizeIntent(defaultConversionParams)
+    pickSizeIntent(useAppSettingsStore.getState().settings.defaultConversion)
   );
   const [batchParams, setBatchParams] = useState(() => {
     const s = useAppSettingsStore.getState().settings;
     return {
-      fps: defaultConversionParams.fps,
-      quality: defaultConversionParams.quality,
-      loop: defaultConversionParams.loop,
+      fps: s.defaultConversion.fps,
+      quality: s.defaultConversion.quality,
+      loop: s.defaultConversion.loop,
       outputMode: s.defaultOutputMode,
       customOutputDir: s.defaultCustomOutputDir,
     };
   });
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+
+  // 设置加载完成后，启动时恢复一次用户上次保存的转换配置
+  useEffect(() => {
+    if (!settingsLoaded || defaultsHydratedRef.current) return;
+    defaultsHydratedRef.current = true;
+    setApplySizeToAll(defaultConversion.applySizeToAll);
+    setApplyTimeToAll(defaultConversion.applyTimeToAll);
+    setSharedSize(pickSizeIntent(defaultConversion));
+    setBatchParams((b) => ({
+      ...b,
+      fps: defaultConversion.fps,
+      quality: defaultConversion.quality,
+      loop: defaultConversion.loop,
+    }));
+  }, [settingsLoaded, defaultConversion]);
 
   // 设置加载完成后同步默认导出位置（仅在仍等于初始默认时）
   useEffect(() => {
@@ -217,15 +237,18 @@ export default function ConvertPage() {
   }, [videos, applyTimeToAll, sharedTime.outPointSeconds, setWarning]);
 
   useEffect(() => {
+    // 默认使用 custom (240x240) 或用户已保存配置时，不自动改写为宽预设
     if (!applySizeToAll || previewVideo?.sourceWidth == null) return;
+    if (sharedSize.sizePreset === "custom") return;
     const preset = defaultPresetForVideoWidth(previewVideo.sourceWidth);
     const w = WIDTH_PRESET_TO_PX[preset];
     setSharedSize((p) => {
+      if (p.sizePreset === "custom") return p;
       if (p.sizePreset !== defaultConversionParams.sizePreset) return p;
       if (p.sizePreset === preset) return p;
       return { ...p, sizePreset: preset, width: w ?? p.width, height: w != null ? null : p.height };
     });
-  }, [applySizeToAll, previewVideo?.sourceWidth]);
+  }, [applySizeToAll, previewVideo?.sourceWidth, sharedSize.sizePreset]);
 
   const syncSizeToAll = useCallback(
     (size: SizeIntentFields) => {
@@ -408,6 +431,38 @@ export default function ConvertPage() {
     [videos, previewVideo, sharedSize, sizeSnapshot, syncSizeToAll, updateVideoParams]
   );
 
+  const handleSaveDefaults = useCallback(() => {
+    void updateSettings({
+      defaultConversion: {
+        ...pickSizeIntent(formParams),
+        fps: formParams.fps,
+        quality: formParams.quality,
+        loop: formParams.loop,
+        applySizeToAll,
+        applyTimeToAll,
+      },
+    });
+    setDefaultsSavedHint(true);
+    window.setTimeout(() => setDefaultsSavedHint(false), 2000);
+  }, [updateSettings, formParams, applySizeToAll, applyTimeToAll]);
+
+  const handleResetDefaults = useCallback(() => {
+    const d = defaultSavedConversionDefaults;
+    setApplySizeToAll(d.applySizeToAll);
+    setApplyTimeToAll(d.applyTimeToAll);
+    setSharedSize(pickSizeIntent(d));
+    setBatchParams((b) => ({
+      ...b,
+      fps: d.fps,
+      quality: d.quality,
+      loop: d.loop,
+    }));
+    videos.forEach((v) => updateVideoParams(v.id, pickSizeIntent(d)));
+    void updateSettings({ defaultConversion: { ...d } });
+    setDefaultsSavedHint(true);
+    window.setTimeout(() => setDefaultsSavedHint(false), 2000);
+  }, [videos, updateVideoParams, updateSettings]);
+
   const handleFormatChange = useCallback(
     (format: OutputFormat) => {
       void updateSettings({ defaultOutputFormat: format });
@@ -589,6 +644,9 @@ export default function ConvertPage() {
                     onApplyTimeToAllChange={handleApplyTimeChange}
                     applySizeToAll={applySizeToAll}
                     onApplySizeToAllChange={handleApplySizeChange}
+                    onSaveDefaults={handleSaveDefaults}
+                    onResetDefaults={handleResetDefaults}
+                    defaultsSavedHint={defaultsSavedHint}
                   />
                 </div>
                 <div

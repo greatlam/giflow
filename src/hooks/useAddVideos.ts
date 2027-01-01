@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { usePendingVideosStore } from "../stores";
+import { useAppSettingsStore, usePendingVideosStore } from "../stores";
 import { defaultConversionParams } from "../types";
 import { logger } from "../lib/logger";
 
@@ -68,6 +68,7 @@ export function useAddVideos() {
           warningOutOfRange: false,
           params: {
             ...defaultConversionParams,
+            ...useAppSettingsStore.getState().settings.defaultConversion,
             inPointSeconds: 0,
             outPointSeconds: durationSeconds ?? 60,
           },

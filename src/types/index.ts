@@ -41,15 +41,41 @@ export type SizeIntentFields = Pick<
   "sizePreset" | "width" | "height" | "usePercent" | "percent"
 >;
 
+export interface SavedConversionDefaults {
+  sizePreset: string;
+  width: number | null;
+  height: number | null;
+  usePercent: boolean;
+  percent: number | null;
+  fps: number;
+  quality: number;
+  loop: boolean;
+  applySizeToAll: boolean;
+  applyTimeToAll: boolean;
+}
+
+export const defaultSavedConversionDefaults: SavedConversionDefaults = {
+  sizePreset: "custom",
+  width: 240,
+  height: 240,
+  usePercent: false,
+  percent: null,
+  fps: 20,
+  quality: 40,
+  loop: true,
+  applySizeToAll: true,
+  applyTimeToAll: false,
+};
+
 export const defaultConversionParams: ConversionParams = {
-  sizePreset: "width600",
-  width: 600,
-  height: null,
+  sizePreset: "custom",
+  width: 240,
+  height: 240,
   usePercent: false,
   percent: null,
   encoder: "ffmpeg-gifski",
   fps: 20,
-  quality: 80,
+  quality: 40,
   loop: true,
   outputMode: "sourceDir",
   customOutputDir: null,

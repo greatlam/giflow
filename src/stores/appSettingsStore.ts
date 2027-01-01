@@ -1,3 +1,4 @@
+import { defaultSavedConversionDefaults, type SavedConversionDefaults } from "../types";
 /** 应用设置 (持久化 language, theme, debug, defaultOutputFormat, closeBehavior, …) — 与后端 AppSettings 端口对齐 */
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
@@ -23,6 +24,7 @@ export interface AppSettings {
   closeBehavior: CloseBehavior;
   /** Windows 11 Mica / Windows 10 Acrylic 毛玻璃；默认关闭以降低常驻内存/合成开销 */
   windowEffectEnabled: boolean;
+  defaultConversion: SavedConversionDefaults;
 }
 
 /** 后端返回的 JSON 字段为 camelCase；debugMode = cli_debug || settings.debug */
@@ -43,6 +45,7 @@ export interface AppSettingsPayload {
   biliCacheCustomPath?: string | null;
   closeBehavior?: string;
   windowEffectEnabled?: boolean;
+  defaultConversion?: Partial<SavedConversionDefaults> | null;
 }
 
 export const defaultAppSettings: AppSettings = {
@@ -59,6 +62,7 @@ export const defaultAppSettings: AppSettings = {
   biliCacheCustomPath: null,
   closeBehavior: "ask",
   windowEffectEnabled: false,
+  defaultConversion: { ...defaultSavedConversionDefaults },
 };
 
 function normalizeOutputFormat(v: string | undefined): OutputFormat {
@@ -94,6 +98,25 @@ function normalizeCleanupDays(v: number | undefined): number {
   return 7;
 }
 
+function normalizeDefaultConversion(
+  v: Partial<SavedConversionDefaults> | null | undefined,
+): SavedConversionDefaults {
+  const d = defaultSavedConversionDefaults;
+  if (!v) return { ...d };
+  return {
+    sizePreset: typeof v.sizePreset === "string" && v.sizePreset ? v.sizePreset : d.sizePreset,
+    width: typeof v.width === "number" && v.width > 0 ? Math.round(v.width) : v.width === null ? null : d.width,
+    height: typeof v.height === "number" && v.height > 0 ? Math.round(v.height) : v.height === null ? null : d.height,
+    usePercent: typeof v.usePercent === "boolean" ? v.usePercent : d.usePercent,
+    percent: typeof v.percent === "number" && v.percent > 0 ? Math.round(v.percent) : v.percent === null ? null : d.percent,
+    fps: typeof v.fps === "number" && v.fps >= 1 && v.fps <= 60 ? Math.round(v.fps) : d.fps,
+    quality: typeof v.quality === "number" && v.quality >= 0 && v.quality <= 100 ? Math.round(v.quality) : d.quality,
+    loop: typeof v.loop === "boolean" ? v.loop : d.loop,
+    applySizeToAll: typeof v.applySizeToAll === "boolean" ? v.applySizeToAll : d.applySizeToAll,
+    applyTimeToAll: typeof v.applyTimeToAll === "boolean" ? v.applyTimeToAll : d.applyTimeToAll,
+  };
+}
+
 function normalizeCloseBehavior(v: string | undefined): CloseBehavior {
   if (v === "ask" || v === "minimize" || v === "quit") return v;
   return "ask";
@@ -117,6 +140,7 @@ function payloadToSettings(p: AppSettingsPayload | null): AppSettings {
     biliCacheCustomPath: p.biliCacheCustomPath ?? null,
     closeBehavior: normalizeCloseBehavior(p.closeBehavior),
     windowEffectEnabled: p.windowEffectEnabled ?? false,
+    defaultConversion: normalizeDefaultConversion(p.defaultConversion),
   };
 }
 
@@ -199,6 +223,9 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => ({
     if (patch.closeBehavior !== undefined) args.closeBehavior = patch.closeBehavior;
     if (patch.windowEffectEnabled !== undefined) {
       args.windowEffectEnabled = patch.windowEffectEnabled;
+    }
+    if (patch.defaultConversion !== undefined) {
+      args.defaultConversion = patch.defaultConversion;
     }
     try {
       await invoke("set_app_settings", { payload: args });

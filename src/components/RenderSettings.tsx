@@ -12,6 +12,9 @@ export interface RenderSettingsProps {
   applySizeToAll?: boolean;
   onApplySizeToAllChange?: (v: boolean) => void;
   /** 渲染在「质量 循环」同一行最右侧 */
+  onSaveDefaults?: () => void;
+  onResetDefaults?: () => void;
+  defaultsSavedHint?: boolean;
   trailing?: ReactNode;
 }
 
@@ -49,8 +52,11 @@ export default function RenderSettings({
   onChange,
   applyTimeToAll = false,
   onApplyTimeToAllChange,
-  applySizeToAll = false,
+  applySizeToAll = true,
   onApplySizeToAllChange,
+  onSaveDefaults,
+  onResetDefaults,
+  defaultsSavedHint = false,
   trailing,
 }: RenderSettingsProps) {
   const { t } = useTranslation();
@@ -108,6 +114,35 @@ export default function RenderSettings({
         )}
         {trailing != null && <div className="ml-auto shrink-0">{trailing}</div>}
       </div>
+      {(onSaveDefaults || onResetDefaults) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {onSaveDefaults && (
+            <button
+              type="button"
+              onClick={onSaveDefaults}
+              className="rounded border px-2 py-1 text-xs cursor-pointer"
+              style={{ borderColor: "var(--split-color)", color: "var(--content-color)" }}
+            >
+              {t("convert.saveAsDefault")}
+            </button>
+          )}
+          {onResetDefaults && (
+            <button
+              type="button"
+              onClick={onResetDefaults}
+              className="rounded border px-2 py-1 text-xs cursor-pointer"
+              style={{ borderColor: "var(--split-color)", color: "var(--desc-color)" }}
+            >
+              {t("convert.resetDefaults")}
+            </button>
+          )}
+          {defaultsSavedHint && (
+            <span style={{ color: "var(--primary-color)" }}>
+              {t("convert.defaultsSaved")}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

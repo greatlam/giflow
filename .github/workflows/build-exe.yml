@@ -1,0 +1,38 @@
+name: Build GIFlow Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build giflow.exe (no bundle)
+        shell: bash
+        run: |
+          echo '{"bundle":{"active":false,"resources":{}}}' > tauri-ci-override.json
+          pnpm exec tauri build --no-bundle --config tauri-ci-override.json
+
+      - name: Upload giflow.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: giflow-windows-exe
+          path: src-tauri/target/release/giflow.exe

@@ -150,6 +150,50 @@ struct OkResult {
     ok: bool,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedConversionDefaults {
+    #[serde(default = "default_conv_size_preset")]
+    pub size_preset: String,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    #[serde(default)]
+    pub use_percent: bool,
+    pub percent: Option<u32>,
+    #[serde(default = "default_conv_fps")]
+    pub fps: u32,
+    #[serde(default = "default_conv_quality")]
+    pub quality: u32,
+    #[serde(rename = "loop", default = "default_loop_true")]
+    pub loop_gif: bool,
+    #[serde(default = "default_true")]
+    pub apply_size_to_all: bool,
+    #[serde(default)]
+    pub apply_time_to_all: bool,
+}
+
+fn default_conv_size_preset() -> String { "custom".to_string() }
+fn default_conv_fps() -> u32 { 20 }
+fn default_conv_quality() -> u32 { 40 }
+fn default_true() -> bool { true }
+
+impl Default for SavedConversionDefaults {
+    fn default() -> Self {
+        Self {
+            size_preset: default_conv_size_preset(),
+            width: Some(240),
+            height: Some(240),
+            use_percent: false,
+            percent: None,
+            fps: default_conv_fps(),
+            quality: default_conv_quality(),
+            loop_gif: true,
+            apply_size_to_all: true,
+            apply_time_to_all: false,
+        }
+    }
+}
+
 /// App settings (contract: camelCase in JSON). Stored in app_data_dir/settings.json.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -183,6 +227,8 @@ pub struct AppSettings {
     /// Windows 11 Mica / Windows 10 Acrylic 毛玻璃效果；默认关闭以降低常驻内存/合成开销
     #[serde(default)]
     pub window_effect_enabled: bool,
+    #[serde(default)]
+    pub default_conversion: SavedConversionDefaults,
 }
 
 fn default_bili_auto_cleanup_days() -> u32 {
@@ -234,6 +280,7 @@ impl Default for AppSettings {
             bili_cache_custom_path: None,
             close_behavior: default_close_behavior(),
             window_effect_enabled: false,
+            default_conversion: SavedConversionDefaults::default(),
         }
     }
 }
@@ -257,6 +304,7 @@ pub struct SetAppSettingsPayload {
     pub bili_cache_custom_path: Option<String>,
     pub close_behavior: Option<String>,
     pub window_effect_enabled: Option<bool>,
+    pub default_conversion: Option<SavedConversionDefaults>,
 }
 
 // ---------- start_conversion payload ----------
@@ -1371,6 +1419,7 @@ struct GetAppSettingsResult {
     bili_cache_custom_path: Option<String>,
     close_behavior: String,
     window_effect_enabled: bool,
+    default_conversion: SavedConversionDefaults,
 }
 
 #[tauri::command]
@@ -1401,6 +1450,7 @@ fn get_app_settings(app: AppHandle, cli_debug: State<CliDebugState>) -> Result<G
         bili_cache_custom_path: s.bili_cache_custom_path,
         close_behavior: normalize_close_behavior(&s.close_behavior),
         window_effect_enabled: s.window_effect_enabled,
+        default_conversion: s.default_conversion,
     })
 }
 
@@ -1461,6 +1511,9 @@ fn set_app_settings(app: AppHandle, payload: SetAppSettingsPayload) -> Result<Ok
         window_effect_enabled: payload
             .window_effect_enabled
             .unwrap_or(current.window_effect_enabled),
+        default_conversion: payload
+            .default_conversion
+            .unwrap_or(current.default_conversion),
     };
     tracing::info!(
         path = %path.display(),

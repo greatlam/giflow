@@ -118,6 +118,7 @@ export async function addPendingFromLocalVideo(opts: {
     warningOutOfRange: false,
     params: {
       ...defaultConversionParams,
+      ...useAppSettingsStore.getState().settings.defaultConversion,
       ...sizePatch,
       ...outputPatch,
       inPointSeconds: inSec,
